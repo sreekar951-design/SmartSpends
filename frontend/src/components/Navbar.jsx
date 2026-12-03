@@ -2,10 +2,11 @@ import React from 'react';
 import { Calendar, PieChart, Wallet, Search } from 'lucide-react';
 
 export default function Navbar({ activeTab, setActiveTab }) {
+  // Swapped: Balance is now before Analytics
   const tabs = [
     { id: 'dashboard', label: 'Overview', icon: <Calendar className="w-4 h-4" /> },
-    { id: 'analytics', label: 'Analytics', icon: <PieChart className="w-4 h-4" /> },
     { id: 'balance', label: 'Balance', icon: <Wallet className="w-4 h-4" /> },
+    { id: 'analytics', label: 'Analytics', icon: <PieChart className="w-4 h-4" /> },
     { id: 'search', label: 'Search', icon: <Search className="w-4 h-4" /> },
   ];
 
