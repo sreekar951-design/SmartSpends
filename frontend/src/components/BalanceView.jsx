@@ -1,222 +1,159 @@
 import React, { useState } from 'react';
-import { motion } from 'framer-motion';
-import { Wallet, Smartphone, ArrowDownRight, Edit3, PlusCircle, CheckCircle2, AlertCircle, Banknote, CreditCard } from 'lucide-react';
+import { Landmark, Smartphone, Edit3, Save, X } from 'lucide-react';
 
 export default function BalanceView({ expenses = [] }) {
-  // Stored base bank balance
-  const [initialBalance, setInitialBalance] = useState(() => {
-    return Number(localStorage.getItem('smartspends_initial_balance')) || 50000;
+  // Stored live balance
+  const [bankBalance, setBankBalance] = useState(() => {
+    return Number(localStorage.getItem('smartspends_live_bank_balance')) || 50000;
+  });
+
+  // Timestamp of when balance was last set
+  const [balanceSetTimestamp, setBalanceSetTimestamp] = useState(() => {
+    return Number(localStorage.getItem('smartspends_balance_set_time')) || Date.now();
   });
 
   const [isEditing, setIsEditing] = useState(false);
-  const [isAddingFunds, setIsAddingFunds] = useState(false);
-  const [inputBalance, setInputBalance] = useState(initialBalance.toString());
-  const [depositAmount, setDepositAmount] = useState('');
+  const [newBalanceInput, setNewBalanceInput] = useState(bankBalance.toString());
 
   const safeExpenses = Array.isArray(expenses) ? expenses : [];
 
-  // ⚡ ONLY DEDUCT UPI TRANSACTIONS FROM BANK BALANCE
-  const upiSpent = safeExpenses
-    .filter(e => (e.paymentMethod || 'UPI').toUpperCase() === 'UPI')
-    .reduce((acc, curr) => acc + (Number(curr.amount) || 0), 0);
+  // Filter only UPI transactions
+  const upiTransactions = safeExpenses.filter(e => (e.paymentMethod || 'UPI').toUpperCase() === 'UPI');
 
-  // Cash and Card tracked separately (do not touch bank balance)
-  const cashSpent = safeExpenses
-    .filter(e => (e.paymentMethod || '').toUpperCase() === 'CASH')
-    .reduce((acc, curr) => acc + (Number(curr.amount) || 0), 0);
+  // Only deduct UPI transactions that happened AFTER you set your balance
+  const upiDeductions = upiTransactions.reduce((acc, curr) => {
+    const itemTime = curr.createdAt ? new Date(curr.createdAt).getTime() : 0;
+    // If item was created after balance was set, deduct it
+    if (itemTime > balanceSetTimestamp) {
+      return acc + (Number(curr.amount) || 0);
+    }
+    return acc;
+  }, 0);
 
-  const cardSpent = safeExpenses
-    .filter(e => (e.paymentMethod || '').toUpperCase() === 'CARD')
-    .reduce((acc, curr) => acc + (Number(curr.amount) || 0), 0);
+  const currentAvailable = bankBalance - upiDeductions;
 
-  // Current Live Bank Balance (Starting Balance MINUS UPI Spent)
-  const currentBankBalance = initialBalance - upiSpent;
-  const remainingPercent = initialBalance > 0 ? Math.max(0, Math.min(100, Math.round((currentBankBalance / initialBalance) * 100))) : 0;
-  const isLowBalance = currentBankBalance <= (initialBalance * 0.2);
-
+  // Save new Bank Balance
   const handleSaveBalance = (e) => {
     e.preventDefault();
-    const val = Number(inputBalance);
+    const val = Number(newBalanceInput);
     if (!isNaN(val) && val >= 0) {
-      setInitialBalance(val);
-      localStorage.setItem('smartspends_initial_balance', val.toString());
+      setBankBalance(val);
+      const nowTime = Date.now();
+      setBalanceSetTimestamp(nowTime);
+      localStorage.setItem('smartspends_live_bank_balance', val.toString());
+      localStorage.setItem('smartspends_balance_set_time', nowTime.toString());
       setIsEditing(false);
     }
   };
 
-  const handleAddFunds = (e) => {
-    e.preventDefault();
-    const val = Number(depositAmount);
-    if (!isNaN(val) && val > 0) {
-      const newBal = initialBalance + val;
-      setInitialBalance(newBal);
-      localStorage.setItem('smartspends_initial_balance', newBal.toString());
-      setDepositAmount('');
-      setIsAddingFunds(false);
-    }
-  };
-
   return (
-    <div className="space-y-6 select-none">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-bold text-white flex items-center gap-2">
-            <Wallet className="w-5 h-5 text-cyan-400" /> Bank Balance & UPI Tracker
-          </h2>
-          <p className="text-xs text-gray-400">All UPI spendings are automatically deducted from your live bank balance</p>
+    <div className="space-y-6 select-none max-w-4xl mx-auto">
+      {/* ================= CLEAN BANK BALANCE CARD ================= */}
+      <div className="glass-panel p-8 rounded-3xl border border-white/10 shadow-2xl space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="p-3 bg-gradient-to-tr from-cyan-500 to-blue-500 rounded-2xl shadow-lg shadow-cyan-500/20 text-white">
+              <Landmark className="w-7 h-7" />
+            </div>
+            <div>
+              <p className="text-xs uppercase tracking-wider text-gray-400 font-bold">Your Bank Account</p>
+              <h2 className="text-xl font-extrabold text-white">Bank Balance</h2>
+            </div>
+          </div>
+
+          {!isEditing && (
+            <button
+              onClick={() => {
+                setNewBalanceInput(currentAvailable.toString());
+                setIsEditing(true);
+              }}
+              className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 text-xs font-bold transition shadow-sm"
+            >
+              <Edit3 className="w-3.5 h-3.5" /> Update Balance
+            </button>
+          )}
         </div>
 
-        <div className="flex items-center gap-2">
-          {/* Add Funds Button */}
-          <button
-            onClick={() => {
-              setIsAddingFunds(!isAddingFunds);
-              setIsEditing(false);
-            }}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 text-xs font-semibold transition"
-          >
-            <PlusCircle className="w-3.5 h-3.5" /> + Add Money / Salary
-          </button>
-
-          {/* Edit Base Balance Button */}
-          <button
-            onClick={() => {
-              setInputBalance(initialBalance.toString());
-              setIsEditing(!isEditing);
-              setIsAddingFunds(false);
-            }}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-300 text-xs font-semibold transition"
-          >
-            <Edit3 className="w-3.5 h-3.5" /> {isEditing ? 'Cancel' : 'Set Balance'}
-          </button>
-        </div>
+        {/* Edit Balance Form */}
+        {isEditing ? (
+          <form onSubmit={handleSaveBalance} className="p-5 bg-white/[0.04] border border-cyan-400/30 rounded-2xl flex flex-wrap items-center gap-3">
+            <span className="text-sm font-bold text-gray-300">Enter Current Bank Balance: ₹</span>
+            <input
+              type="number"
+              step="1"
+              required
+              autoFocus
+              placeholder="e.g. 25000"
+              value={newBalanceInput}
+              onChange={(e) => setNewBalanceInput(e.target.value)}
+              className="px-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-white font-extrabold text-base focus:outline-none focus:border-cyan-400 w-48"
+            />
+            <button
+              type="submit"
+              className="px-4 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-600 text-white font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-cyan-500/25"
+            >
+              <Save className="w-3.5 h-3.5" /> Save Balance
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsEditing(false)}
+              className="px-3 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-gray-400 text-xs font-semibold"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </form>
+        ) : (
+          /* Live Balance Display */
+          <div className="py-2">
+            <p className="text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-teal-300 to-purple-400">
+              ₹{Math.round(currentAvailable).toLocaleString('en-IN')}
+            </p>
+            <p className="text-xs text-gray-400 mt-2">
+              Any expense paid with <b className="text-cyan-300">📱 UPI</b> is automatically deducted from this balance.
+            </p>
+          </div>
+        )}
       </div>
 
-      {/* Edit Balance Form Popup */}
-      {isEditing && (
-        <form onSubmit={handleSaveBalance} className="p-4 glass-panel rounded-2xl border border-cyan-500/40 flex flex-wrap items-center gap-3">
-          <span className="text-xs font-semibold text-gray-300">Set Starting Bank Balance: ₹</span>
-          <input
-            type="number"
-            step="100"
-            required
-            placeholder="e.g. 50000"
-            value={inputBalance}
-            onChange={(e) => setInputBalance(e.target.value)}
-            className="px-3 py-2 bg-white/5 border border-white/10 rounded-xl text-white font-bold focus:outline-none focus:border-cyan-400 text-sm w-44"
-          />
-          <button
-            type="submit"
-            className="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-600 text-white font-bold text-xs shadow-lg shadow-cyan-500/25"
-          >
-            Save Balance
-          </button>
-        </form>
-      )}
-
-      {/* Add Funds / Salary Popup */}
-      {isAddingFunds && (
-        <form onSubmit={handleAddFunds} className="p-4 glass-panel rounded-2xl border border-emerald-500/40 flex flex-wrap items-center gap-3">
-          <span className="text-xs font-semibold text-emerald-300">+ Add Money / Deposit: ₹</span>
-          <input
-            type="number"
-            step="100"
-            required
-            placeholder="e.g. 25000 (Salary)"
-            value={depositAmount}
-            onChange={(e) => setDepositAmount(e.target.value)}
-            className="px-3 py-2 bg-white/5 border border-white/10 rounded-xl text-white font-bold focus:outline-none focus:border-emerald-400 text-sm w-44"
-          />
-          <button
-            type="submit"
-            className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs shadow-lg shadow-emerald-500/25"
-          >
-            Add to Account
-          </button>
-        </form>
-      )}
-
-      {/* ================= MAIN BANK BALANCE CARD ================= */}
-      <div className="glass-panel p-6 rounded-3xl border border-white/10 shadow-2xl space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <p className="text-xs text-gray-400 uppercase tracking-wider font-semibold">Available Bank Balance</p>
-            <p className={`text-4xl font-black mt-1 ${currentBankBalance < 0 ? 'text-rose-400' : 'text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-teal-300 to-purple-400'}`}>
-              ₹{Math.round(currentBankBalance).toLocaleString('en-IN')}
-            </p>
-            <p className="text-xs text-gray-400 mt-1">
-              Initial Balance: <b className="text-gray-300">₹{initialBalance.toLocaleString('en-IN')}</b> • UPI Deductions: <b className="text-rose-400">-₹{Math.round(upiSpent).toLocaleString('en-IN')}</b>
-            </p>
-          </div>
-
-          <div className={`px-4 py-2 rounded-2xl border text-xs font-bold flex items-center gap-2 ${
-            isLowBalance
-              ? 'bg-rose-500/15 text-rose-400 border-rose-500/40 animate-pulse'
-              : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-          }`}>
-            {isLowBalance ? <AlertCircle className="w-4 h-4" /> : <CheckCircle2 className="w-4 h-4" />}
-            {isLowBalance ? 'Low Bank Balance' : 'Healthy Balance'} ({remainingPercent}% left)
-          </div>
+      {/* ================= RECENT UPI DEDUCTIONS LIST ================= */}
+      <div className="glass-panel p-6 rounded-3xl border border-white/10 shadow-2xl space-y-4">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-bold text-gray-300 uppercase tracking-wider flex items-center gap-2">
+            <Smartphone className="w-4 h-4 text-cyan-400" /> Recent UPI Deductions
+          </h3>
+          <span className="text-xs text-gray-400 font-semibold">{upiTransactions.length} UPI Payments</span>
         </div>
 
-        {/* Bank Balance Remaining Health Bar */}
-        <div className="space-y-2">
-          <div className="w-full h-3 rounded-full bg-white/5 overflow-hidden p-0.5 border border-white/10">
-            <motion.div
-              initial={{ width: 0 }}
-              animate={{ width: `${remainingPercent}%` }}
-              transition={{ duration: 0.9, ease: 'easeOut' }}
-              className={`h-full rounded-full ${
-                isLowBalance
-                  ? 'bg-gradient-to-r from-amber-500 to-rose-500 shadow-rose-500/50 shadow-md'
-                  : 'bg-gradient-to-r from-cyan-500 to-emerald-400 shadow-cyan-500/50 shadow-md'
-              }`}
-            />
-          </div>
-          <div className="flex justify-between text-[11px] text-gray-400">
-            <span>₹{Math.round(currentBankBalance).toLocaleString('en-IN')} Remaining</span>
-            <span>UPI Debited: -₹{Math.round(upiSpent).toLocaleString('en-IN')}</span>
-          </div>
-        </div>
-
-        {/* 3 Metrics: UPI Deductions vs Cash vs Card */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
-          {/* UPI Spent (Deducted from Bank) */}
-          <div className="p-4 rounded-2xl bg-cyan-500/[0.04] border border-cyan-500/20 space-y-1">
-            <div className="flex items-center justify-between text-xs text-cyan-300 font-semibold">
-              <span className="flex items-center gap-1.5"><Smartphone className="w-4 h-4 text-cyan-400" /> UPI Debited</span>
-              <span className="text-[10px] text-rose-400 bg-rose-500/10 px-1.5 py-0.5 rounded">Deducted</span>
+        <div className="space-y-2.5 max-h-96 overflow-y-auto pr-1">
+          {upiTransactions.length === 0 ? (
+            <div className="py-12 text-center text-gray-500 text-xs">
+              No UPI transactions recorded yet.
             </div>
-            <p className="text-xl font-bold text-rose-400">
-              -₹{Math.round(upiSpent).toLocaleString('en-IN')}
-            </p>
-            <p className="text-[11px] text-gray-400">Directly subtracted from bank balance</p>
-          </div>
+          ) : (
+            upiTransactions.slice(0, 10).map((exp) => (
+              <div
+                key={exp.id}
+                className="p-3.5 bg-white/[0.02] border border-white/5 rounded-2xl flex items-center justify-between"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="p-2 rounded-xl bg-cyan-500/10 text-cyan-400">
+                    <Smartphone className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h4 className="text-white font-semibold text-xs">{exp.title}</h4>
+                    <p className="text-[10px] text-gray-400">{exp.date}</p>
+                  </div>
+                </div>
 
-          {/* Cash Spent (Pocket Money) */}
-          <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/5 space-y-1">
-            <div className="flex items-center justify-between text-xs text-gray-400">
-              <span className="flex items-center gap-1.5"><Banknote className="w-4 h-4 text-emerald-400" /> Cash Spent</span>
-              <span className="text-[10px] text-emerald-300 bg-emerald-500/10 px-1.5 py-0.5 rounded">Pocket Cash</span>
-            </div>
-            <p className="text-xl font-bold text-emerald-400">
-              -₹{Math.round(cashSpent).toLocaleString('en-IN')}
-            </p>
-            <p className="text-[11px] text-gray-500">Not deducted from bank balance</p>
-          </div>
-
-          {/* Card Spent */}
-          <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/5 space-y-1">
-            <div className="flex items-center justify-between text-xs text-gray-400">
-              <span className="flex items-center gap-1.5"><CreditCard className="w-4 h-4 text-purple-400" /> Card Spent</span>
-              <span className="text-[10px] text-purple-300 bg-purple-500/10 px-1.5 py-0.5 rounded">Credit / Debit</span>
-            </div>
-            <p className="text-xl font-bold text-purple-300">
-              -₹{Math.round(cardSpent).toLocaleString('en-IN')}
-            </p>
-            <p className="text-[11px] text-gray-500">Tracked separately</p>
-          </div>
+                <div className="text-right">
+                  <span className="font-extrabold text-sm text-rose-400">
+                    -₹{Math.round(exp.amount).toLocaleString('en-IN')}
+                  </span>
+                  <p className="text-[9px] text-gray-500">Deducted from Bank</p>
+                </div>
+              </div>
+            ))
+          )}
         </div>
       </div>
     </div>
