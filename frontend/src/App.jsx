@@ -8,17 +8,16 @@ import ExpenseForm from './components/ExpenseForm';
 import ExpenseList from './components/ExpenseList';
 import Navbar from './components/Navbar';
 import AnalyticsView from './components/AnalyticsView';
-import BudgetView from './components/BudgetView';
+import BalanceView from './components/BalanceView';
 import SearchView from './components/SearchView';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState('dashboard');
+  const [activeTab, setActiveTab] = useState('dashboard'); // 'dashboard' | 'analytics' | 'balance' | 'search'
   const [token, setToken] = useState('');
   const [user, setUser] = useState(null);
 
-  // ⚡ CACHED DATA INITIALIZATION: Never opens with an empty array!
   const [expenses, setExpenses] = useState(() => {
     try {
       const cached = localStorage.getItem('smartspends_expenses');
@@ -189,7 +188,7 @@ export default function App() {
             </motion.button>
           </div>
 
-          {/* PAGE SWITCHER */}
+          {/* ================= PAGE SWITCHER ================= */}
           {activeTab === 'dashboard' && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
               <div className="lg:col-span-7">
@@ -222,11 +221,9 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'budget' && (
-            <BudgetView 
-              expenses={expenses} 
-              viewDate={viewDate} 
-            />
+          {/* 💳 BALANCE VIEW (Replaced Budget) */}
+          {activeTab === 'balance' && (
+            <BalanceView expenses={expenses} />
           )}
 
           {activeTab === 'search' && (
