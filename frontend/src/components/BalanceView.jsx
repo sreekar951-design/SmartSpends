@@ -1,13 +1,11 @@
 import React, { useState } from 'react';
-import { Landmark, Smartphone, Edit3, Save, X } from 'lucide-react';
+import { Landmark, Smartphone, Edit3, Save, X, ArrowDownLeft, ArrowUpRight } from 'lucide-react';
 
 export default function BalanceView({ expenses = [] }) {
-  // Stored live balance
   const [bankBalance, setBankBalance] = useState(() => {
     return Number(localStorage.getItem('smartspends_live_bank_balance')) || 50000;
   });
 
-  // Timestamp of when balance was last set
   const [balanceSetTimestamp, setBalanceSetTimestamp] = useState(() => {
     return Number(localStorage.getItem('smartspends_balance_set_time')) || Date.now();
   });
@@ -17,22 +15,27 @@ export default function BalanceView({ expenses = [] }) {
 
   const safeExpenses = Array.isArray(expenses) ? expenses : [];
 
-  // Filter only UPI transactions
+  // Filter UPI transactions
   const upiTransactions = safeExpenses.filter(e => (e.paymentMethod || 'UPI').toUpperCase() === 'UPI');
 
-  // Only deduct UPI transactions that happened AFTER you set your balance
-  const upiDeductions = upiTransactions.reduce((acc, curr) => {
-    const itemTime = curr.createdAt ? new Date(curr.createdAt).getTime() : 0;
-    // If item was created after balance was set, deduct it
+  // Sum UPI debits and credits created after balance was set
+  let upiDeductions = 0;
+  let upiAdditions = 0;
+
+  upiTransactions.forEach(item => {
+    const itemTime = item.createdAt ? new Date(item.createdAt).getTime() : 0;
     if (itemTime > balanceSetTimestamp) {
-      return acc + (Number(curr.amount) || 0);
+      if (item.type === 'credit') {
+        upiAdditions += Number(item.amount) || 0;
+      } else {
+        upiDeductions += Number(item.amount) || 0;
+      }
     }
-    return acc;
-  }, 0);
+  });
 
-  const currentAvailable = bankBalance - upiDeductions;
+  // Current Bank Balance: Starting Balance MINUS Debits PLUS Credits!
+  const currentAvailable = bankBalance - upiDeductions + upiAdditions;
 
-  // Save new Bank Balance
   const handleSaveBalance = (e) => {
     e.preventDefault();
     const val = Number(newBalanceInput);
@@ -103,56 +106,66 @@ export default function BalanceView({ expenses = [] }) {
             </button>
           </form>
         ) : (
-          /* Live Balance Display */
           <div className="py-2">
             <p className="text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-teal-300 to-purple-400">
               ₹{Math.round(currentAvailable).toLocaleString('en-IN')}
             </p>
             <p className="text-xs text-gray-400 mt-2">
-              Any expense paid with <b className="text-cyan-300">📱 UPI</b> is automatically deducted from this balance.
+              UPI spendings are <b className="text-rose-400">deducted</b> • UPI money received is <b className="text-emerald-400">added</b> automatically!
             </p>
           </div>
         )}
       </div>
 
-      {/* ================= RECENT UPI DEDUCTIONS LIST ================= */}
+      {/* ================= RECENT UPI ACTIVITY LIST ================= */}
       <div className="glass-panel p-6 rounded-3xl border border-white/10 shadow-2xl space-y-4">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-bold text-gray-300 uppercase tracking-wider flex items-center gap-2">
-            <Smartphone className="w-4 h-4 text-cyan-400" /> Recent UPI Deductions
+            <Smartphone className="w-4 h-4 text-cyan-400" /> Recent UPI Activity (Debits & Credits)
           </h3>
-          <span className="text-xs text-gray-400 font-semibold">{upiTransactions.length} UPI Payments</span>
+          <span className="text-xs text-gray-400 font-semibold">{upiTransactions.length} Transactions</span>
         </div>
 
         <div className="space-y-2.5 max-h-96 overflow-y-auto pr-1">
           {upiTransactions.length === 0 ? (
             <div className="py-12 text-center text-gray-500 text-xs">
-              No UPI transactions recorded yet.
+              No UPI activity recorded yet.
             </div>
           ) : (
-            upiTransactions.slice(0, 10).map((exp) => (
-              <div
-                key={exp.id}
-                className="p-3.5 bg-white/[0.02] border border-white/5 rounded-2xl flex items-center justify-between"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="p-2 rounded-xl bg-cyan-500/10 text-cyan-400">
-                    <Smartphone className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h4 className="text-white font-semibold text-xs">{exp.title}</h4>
-                    <p className="text-[10px] text-gray-400">{exp.date}</p>
-                  </div>
-                </div>
+            upiTransactions.slice(0, 10).map((exp) => {
+              const isCredit = exp.type === 'credit';
 
-                <div className="text-right">
-                  <span className="font-extrabold text-sm text-rose-400">
-                    -₹{Math.round(exp.amount).toLocaleString('en-IN')}
-                  </span>
-                  <p className="text-[9px] text-gray-500">Deducted from Bank</p>
+              return (
+                <div
+                  key={exp.id}
+                  className={`p-3.5 border rounded-2xl flex items-center justify-between ${
+                    isCredit
+                      ? 'bg-emerald-500/[0.04] border-emerald-500/20'
+                      : 'bg-white/[0.02] border-white/5'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <div className={`p-2 rounded-xl ${isCredit ? 'bg-emerald-500/15 text-emerald-400' : 'bg-cyan-500/10 text-cyan-400'}`}>
+                      {isCredit ? <ArrowDownLeft className="w-4 h-4" /> : <Smartphone className="w-4 h-4" />}
+                    </div>
+                    <div>
+                      <h4 className="text-white font-semibold text-xs flex items-center gap-1.5">
+                        {exp.title}
+                        {isCredit && <span className="text-[9px] text-emerald-400 font-bold bg-emerald-500/20 px-1 rounded">RECEIVED</span>}
+                      </h4>
+                      <p className="text-[10px] text-gray-400">{exp.date}</p>
+                    </div>
+                  </div>
+
+                  <div className="text-right">
+                    <span className={`font-black text-sm ${isCredit ? 'text-emerald-400' : 'text-rose-400'}`}>
+                      {isCredit ? '+' : '-'}₹{Math.round(exp.amount).toLocaleString('en-IN')}
+                    </span>
+                    <p className="text-[9px] text-gray-500">{isCredit ? 'Added to Bank' : 'Deducted from Bank'}</p>
+                  </div>
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       </div>

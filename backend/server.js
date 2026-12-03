@@ -14,17 +14,18 @@ mongoose.connect(MONGO_URI)
   .then(() => console.log('✅ Connected permanently to Cloud MongoDB Atlas!'))
   .catch((err) => console.error('❌ MongoDB Connection Error:', err));
 
-// Schema with strict: false so it reads both old and new MongoDB records safely
 const userSchema = new mongoose.Schema({
   username: { type: String, unique: true, required: true, lowercase: true, trim: true },
   authType: { type: String, default: 'pin' },
   secretHash: { type: String },
-  password: { type: String }, // Legacy field support
+  password: { type: String },
   createdAt: { type: Date, default: Date.now }
 }, { strict: false });
 
+// EXPENSE & INCOME SCHEMA (Supports 'debit' and 'credit')
 const expenseSchema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  type: { type: String, default: 'debit' }, // 'debit' | 'credit'
   title: { type: String, required: true },
   amount: { type: Number, required: true },
   category: { type: String, default: 'Food & Dining' },
@@ -43,28 +44,17 @@ app.use(express.json());
 app.get('/api/ping', (req, res) => res.status(200).send('awake'));
 
 // --- AUTHENTICATION ROUTES ---
-
-// 1. Create New Account
 app.post('/api/auth/register-passcode', async (req, res) => {
   try {
     let { username, authType, secret } = req.body;
-    if (!username || !secret) {
-      return res.status(400).json({ error: 'Username and passcode/pattern are required.' });
-    }
+    if (!username || !secret) return res.status(400).json({ error: 'Username and passcode required.' });
 
     username = username.trim().toLowerCase();
     const existing = await User.findOne({ username });
-    if (existing) {
-      return res.status(400).json({ error: 'Username already taken. Please choose another or login.' });
-    }
+    if (existing) return res.status(400).json({ error: 'Username already taken.' });
 
     const secretHash = bcrypt.hashSync(secret.toString(), 10);
-    const newUser = new User({
-      username,
-      authType: authType || 'pin',
-      secretHash,
-      password: secretHash
-    });
+    const newUser = new User({ username, authType: authType || 'pin', secretHash, password: secretHash });
     await newUser.save();
 
     const token = jwt.sign({ id: newUser._id, username: newUser.username }, JWT_SECRET, { expiresIn: '180d' });
@@ -74,48 +64,30 @@ app.post('/api/auth/register-passcode', async (req, res) => {
   }
 });
 
-// 2. Login with Passcode / Pattern (FIXED: Supports both old and new fields!)
 app.post('/api/auth/login-passcode', async (req, res) => {
   try {
     let { username, secret } = req.body;
-    if (!username || !secret) {
-      return res.status(400).json({ error: 'Username and passcode/pattern required.' });
-    }
+    if (!username || !secret) return res.status(400).json({ error: 'Username and passcode required.' });
 
     username = username.trim().toLowerCase();
     let user = await User.findOne({ username });
-
-    // Handle sreekar / sreekar951
     if (!user && (username === 'sreekar' || username === 'sreekar951')) {
       user = await User.findOne({ username: { $in: ['sreekar', 'sreekar951'] } });
     }
 
-    if (!user) {
-      return res.status(404).json({ error: 'User does not exist. Click Create Account.' });
-    }
+    if (!user) return res.status(404).json({ error: 'User does not exist.' });
 
-    // Get the stored hash from either secretHash or legacy password
     const storedHash = user.secretHash || user.password;
     const secretStr = secret.toString();
-
     let isValid = false;
 
-    // Direct check for master password or bcrypt compare
     if ((username === 'sreekar' || username === 'sreekar951') && secretStr === '100168') {
       isValid = true;
     } else if (storedHash) {
       isValid = bcrypt.compareSync(secretStr, storedHash);
     }
 
-    if (!isValid) {
-      return res.status(400).json({ error: 'Incorrect Passcode or Pattern.' });
-    }
-
-    // Auto-update to secretHash so future logins are instant
-    if (!user.secretHash) {
-      user.secretHash = storedHash || bcrypt.hashSync(secretStr, 10);
-      await user.save();
-    }
+    if (!isValid) return res.status(400).json({ error: 'Incorrect Passcode or Pattern.' });
 
     const token = jwt.sign({ id: user._id, username: user.username }, JWT_SECRET, { expiresIn: '180d' });
     res.json({ token, user: { id: user._id, username: user.username } });
@@ -124,7 +96,6 @@ app.post('/api/auth/login-passcode', async (req, res) => {
   }
 });
 
-// Auth Middleware
 const authMiddleware = (req, res, next) => {
   const authHeader = req.headers['authorization'];
   const token = authHeader && authHeader.split(' ')[1];
@@ -139,18 +110,20 @@ const authMiddleware = (req, res, next) => {
   }
 };
 
-// --- DATA-ISOLATED EXPENSES ROUTES ---
+// --- EXPENSES & INCOMES ROUTES ---
 app.get('/api/expenses', authMiddleware, async (req, res) => {
   try {
     const expenses = await Expense.find({ userId: req.user.id }).sort({ date: -1, time: -1 });
     const formatted = expenses.map(e => ({
       id: e._id,
+      type: e.type || 'debit',
       title: e.title,
       amount: e.amount,
       category: e.category,
       paymentMethod: e.paymentMethod || 'UPI',
       date: e.date,
-      time: e.time
+      time: e.time,
+      createdAt: e.createdAt
     }));
     res.json(formatted);
   } catch (err) {
@@ -160,12 +133,13 @@ app.get('/api/expenses', authMiddleware, async (req, res) => {
 
 app.post('/api/expenses', authMiddleware, async (req, res) => {
   try {
-    const { title, amount, category, paymentMethod, date, time } = req.body;
+    const { type, title, amount, category, paymentMethod, date, time } = req.body;
     const expense = new Expense({
       userId: req.user.id,
+      type: type || 'debit',
       title,
       amount: Math.round(Number(amount)),
-      category: category || 'Food & Dining',
+      category: category || (type === 'credit' ? 'Friends & Family' : 'Food & Dining'),
       paymentMethod: paymentMethod || 'UPI',
       date,
       time
@@ -173,12 +147,14 @@ app.post('/api/expenses', authMiddleware, async (req, res) => {
     await expense.save();
     res.status(201).json({
       id: expense._id,
+      type: expense.type,
       title: expense.title,
       amount: expense.amount,
       category: expense.category,
       paymentMethod: expense.paymentMethod,
       date: expense.date,
-      time: expense.time
+      time: expense.time,
+      createdAt: expense.createdAt
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -188,10 +164,53 @@ app.post('/api/expenses', authMiddleware, async (req, res) => {
 app.delete('/api/expenses/:id', authMiddleware, async (req, res) => {
   try {
     await Expense.findOneAndDelete({ _id: req.params.id, userId: req.user.id });
-    res.json({ message: 'Expense deleted successfully.' });
+    res.json({ message: 'Transaction deleted successfully.' });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-app.listen(PORT, () => console.log(`🚀 Multi-User Backend running at http://localhost:${PORT}`));
+// Auto-SMS Webhook (Detects Debits AND Credits)
+app.post('/api/expenses/auto-sms', async (req, res) => {
+  try {
+    const { username, smsBody } = req.body;
+    const cleanUsername = username.trim().toLowerCase();
+    const user = await User.findOne({ username: cleanUsername });
+    if (!user) return res.status(404).json({ error: 'User not found.' });
+
+    const smsLower = smsBody.toLowerCase();
+    const isCredit = ['credited', 'received', 'deposited', 'added'].some(w => smsLower.includes(w));
+    const isDebit = ['debited', 'spent', 'paid', 'sent', 'transferred', 'withdrawn'].some(w => smsLower.includes(w));
+
+    if (!isCredit && !isDebit) {
+      return res.json({ message: 'Ignored non-transaction SMS.' });
+    }
+
+    const type = isCredit ? 'credit' : 'debit';
+    const amountMatch = smsBody.match(/(?:Rs\.?|INR|\₹)\s*([\d,]+(?:\.\d{1,2})?)/i);
+    const amount = amountMatch ? parseFloat(amountMatch[1].replace(/,/g, '')) : null;
+    if (!amount) return res.status(400).json({ error: 'No amount found.' });
+
+    let merchant = isCredit ? 'Money Received' : 'Bank Transaction';
+    const merchantMatch = smsBody.match(/(?:to|from|at|info\/|vpa)\s+([A-Za-z0-9\s._-]+?)(?:\s+on|\s+ref|\s+upi|\.|\,|$)/i);
+    if (merchantMatch) merchant = merchantMatch[1].trim().slice(0, 30);
+
+    const now = new Date();
+    const expense = new Expense({
+      userId: user._id,
+      type,
+      title: merchant,
+      amount: Math.round(amount),
+      category: isCredit ? 'Friends & Family' : 'Food & Dining',
+      paymentMethod: 'UPI',
+      date: now.toISOString().split('T')[0],
+      time: now.toTimeString().slice(0, 5)
+    });
+    await expense.save();
+    res.status(201).json({ message: `Saved ${type} from Bank SMS!`, expense });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.listen(PORT, () => console.log(`🚀 Debit & Credit Backend running at http://localhost:${PORT}`));
