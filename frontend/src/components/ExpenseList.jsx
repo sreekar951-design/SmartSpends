@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Trash2, Calendar, ShoppingBag, Utensils, Car, Film, Receipt, HelpCircle, ArrowDownLeft, ArrowUpRight } from 'lucide-react';
+import { Trash2, Calendar, ShoppingBag, Utensils, Car, Film, Receipt, HelpCircle, ArrowDownLeft } from 'lucide-react';
 
 const categoryIcons = {
   'Food & Dining': <Utensils className="w-4 h-4 text-orange-400" />,
@@ -102,7 +102,7 @@ export default function ExpenseList({ expenses = [], onDelete, filterDate, onCle
                   </div>
 
                   <div className="flex items-center gap-3">
-                    <span className={`font-black text-base stealth-target ${isCredit ? 'text-emerald-400' : 'text-pink-400'}`}>
+                    <span className={`font-black text-base ${isCredit ? 'text-emerald-400' : 'text-pink-400'}`}>
                       {isCredit ? '+' : '-'}₹{Math.round(exp.amount).toLocaleString('en-IN')}
                     </span>
                     <button

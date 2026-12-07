@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { Plus, Calendar, TrendingUp, Eye, EyeOff } from 'lucide-react';
+import { Plus, Calendar, TrendingUp } from 'lucide-react';
 import AuthModal from './components/AuthModal';
 import TopRightStats from './components/TopRightStats';
 import AnimatedCalendar from './components/AnimatedCalendar';
@@ -18,11 +18,6 @@ export default function App() {
   const [token, setToken] = useState('');
   const [user, setUser] = useState(null);
 
-  // 🕶️ STEALTH PRIVACY MODE
-  const [isStealth, setIsStealth] = useState(() => {
-    return localStorage.getItem('smartspends_stealth') === 'true';
-  });
-
   const [expenses, setExpenses] = useState(() => {
     try {
       const cached = localStorage.getItem('smartspends_expenses');
@@ -35,12 +30,6 @@ export default function App() {
   const [selectedDate, setSelectedDate] = useState(null);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [viewDate, setViewDate] = useState(new Date());
-
-  const toggleStealth = () => {
-    const next = !isStealth;
-    setIsStealth(next);
-    localStorage.setItem('smartspends_stealth', next.toString());
-  };
 
   useEffect(() => {
     const handleAutoLock = () => {
@@ -145,7 +134,7 @@ export default function App() {
   }, 0);
 
   return (
-    <div className={`min-h-screen bg-[#0B0F17] text-gray-100 p-4 md:p-8 relative selection:bg-purple-500 selection:text-white ${isStealth ? 'stealth-active' : ''}`}>
+    <div className="min-h-screen bg-[#0B0F17] text-gray-100 p-4 md:p-8 relative selection:bg-purple-500 selection:text-white">
       <div className="fixed -top-40 -left-40 w-96 h-96 bg-purple-600/20 rounded-full blur-[140px] pointer-events-none" />
       <div className="fixed bottom-0 right-0 w-[500px] h-[500px] bg-cyan-600/15 rounded-full blur-[160px] pointer-events-none" />
 
@@ -153,29 +142,13 @@ export default function App() {
         <AuthModal onLoginSuccess={handleLoginSuccess} />
       ) : (
         <div className="max-w-7xl mx-auto space-y-6 pb-12">
-          {/* Header Bar with Stealth Privacy Button */}
+          {/* Header Bar */}
           <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <div>
-                <h1 className="text-3xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-purple-400 via-pink-400 to-cyan-400">
-                  SmartSpends
-                </h1>
-                <p className="text-xs text-gray-400">Personal Expense Tracker</p>
-              </div>
-
-              {/* 🕶️ STEALTH PRIVACY TOGGLE BUTTON */}
-              <button
-                type="button"
-                onClick={toggleStealth}
-                className={`p-2 rounded-2xl border transition-all duration-200 active:scale-95 ${
-                  isStealth
-                    ? 'bg-cyan-500/20 border-cyan-400 text-cyan-300 shadow-lg shadow-cyan-500/25'
-                    : 'bg-white/5 border-white/10 text-gray-400 hover:text-white hover:bg-white/10'
-                }`}
-                title={isStealth ? "Stealth Mode ON (Tap to reveal balances)" : "Turn ON Stealth Mode (Hide balances in public)"}
-              >
-                {isStealth ? <EyeOff className="w-5 h-5 text-cyan-300" /> : <Eye className="w-5 h-5" />}
-              </button>
+            <div>
+              <h1 className="text-3xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-purple-400 via-pink-400 to-cyan-400">
+                SmartSpends
+              </h1>
+              <p className="text-xs text-gray-400">Personal Expense Tracker</p>
             </div>
 
             <TopRightStats 
@@ -199,7 +172,7 @@ export default function App() {
                 <p className="text-xs text-gray-400 flex items-center gap-1">
                   <Calendar className="w-3 h-3" /> {monthName} Total
                 </p>
-                <p className="text-xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-cyan-300 stealth-target">
+                <p className="text-xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-cyan-300">
                   ₹{Math.round(monthlyTotal).toLocaleString('en-IN')}
                 </p>
               </div>
@@ -215,7 +188,7 @@ export default function App() {
             </motion.button>
           </div>
 
-          {/* ================= PAGE SWITCHER ================= */}
+          {/* PAGE SWITCHER */}
           {activeTab === 'dashboard' && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
               <div className="lg:col-span-7">

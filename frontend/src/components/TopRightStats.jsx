@@ -39,7 +39,7 @@ export default function TopRightStats({ expenses = [], user, onLogout, viewDate 
           <p className="text-xs text-gray-400 flex items-center gap-1">
             <CalIcon className="w-3 h-3" /> {currentYear} Total
           </p>
-          <p className="text-xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-purple-300 stealth-target">
+          <p className="text-xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-purple-300">
             ₹{Math.round(yearlyTotal).toLocaleString('en-IN')}
           </p>
         </div>

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Landmark, Smartphone, Edit3, Save, X, ArrowDownLeft, ArrowUpRight } from 'lucide-react';
+import { Landmark, Smartphone, Edit3, Save, X, ArrowDownLeft } from 'lucide-react';
 
 export default function BalanceView({ expenses = [] }) {
   const [bankBalance, setBankBalance] = useState(() => {
@@ -101,7 +101,7 @@ export default function BalanceView({ expenses = [] }) {
           </form>
         ) : (
           <div className="py-2">
-            <p className="text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-teal-300 to-purple-400 stealth-target">
+            <p className="text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-teal-300 to-purple-400">
               ₹{Math.round(currentAvailable).toLocaleString('en-IN')}
             </p>
             <p className="text-xs text-gray-400 mt-2">
@@ -151,7 +151,7 @@ export default function BalanceView({ expenses = [] }) {
                   </div>
 
                   <div className="text-right">
-                    <span className={`font-black text-sm stealth-target ${isCredit ? 'text-emerald-400' : 'text-rose-400'}`}>
+                    <span className={`font-black text-sm ${isCredit ? 'text-emerald-400' : 'text-rose-400'}`}>
                       {isCredit ? '+' : '-'}₹{Math.round(exp.amount).toLocaleString('en-IN')}
                     </span>
                     <p className="text-[9px] text-gray-500">{isCredit ? 'Added to Bank' : 'Deducted from Bank'}</p>
