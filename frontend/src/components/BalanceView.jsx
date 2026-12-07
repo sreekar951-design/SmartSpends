@@ -14,11 +14,8 @@ export default function BalanceView({ expenses = [] }) {
   const [newBalanceInput, setNewBalanceInput] = useState(bankBalance.toString());
 
   const safeExpenses = Array.isArray(expenses) ? expenses : [];
-
-  // Filter UPI transactions
   const upiTransactions = safeExpenses.filter(e => (e.paymentMethod || 'UPI').toUpperCase() === 'UPI');
 
-  // Sum UPI debits and credits created after balance was set
   let upiDeductions = 0;
   let upiAdditions = 0;
 
@@ -33,7 +30,6 @@ export default function BalanceView({ expenses = [] }) {
     }
   });
 
-  // Current Bank Balance: Starting Balance MINUS Debits PLUS Credits!
   const currentAvailable = bankBalance - upiDeductions + upiAdditions;
 
   const handleSaveBalance = (e) => {
@@ -51,7 +47,6 @@ export default function BalanceView({ expenses = [] }) {
 
   return (
     <div className="space-y-6 select-none max-w-4xl mx-auto">
-      {/* ================= CLEAN BANK BALANCE CARD ================= */}
       <div className="glass-panel p-8 rounded-3xl border border-white/10 shadow-2xl space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
@@ -77,7 +72,6 @@ export default function BalanceView({ expenses = [] }) {
           )}
         </div>
 
-        {/* Edit Balance Form */}
         {isEditing ? (
           <form onSubmit={handleSaveBalance} className="p-5 bg-white/[0.04] border border-cyan-400/30 rounded-2xl flex flex-wrap items-center gap-3">
             <span className="text-sm font-bold text-gray-300">Enter Current Bank Balance: ₹</span>
@@ -107,7 +101,7 @@ export default function BalanceView({ expenses = [] }) {
           </form>
         ) : (
           <div className="py-2">
-            <p className="text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-teal-300 to-purple-400">
+            <p className="text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-teal-300 to-purple-400 stealth-target">
               ₹{Math.round(currentAvailable).toLocaleString('en-IN')}
             </p>
             <p className="text-xs text-gray-400 mt-2">
@@ -117,11 +111,10 @@ export default function BalanceView({ expenses = [] }) {
         )}
       </div>
 
-      {/* ================= RECENT UPI ACTIVITY LIST ================= */}
       <div className="glass-panel p-6 rounded-3xl border border-white/10 shadow-2xl space-y-4">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-bold text-gray-300 uppercase tracking-wider flex items-center gap-2">
-            <Smartphone className="w-4 h-4 text-cyan-400" /> Recent UPI Activity (Debits & Credits)
+            <Smartphone className="w-4 h-4 text-cyan-400" /> Recent UPI Activity
           </h3>
           <span className="text-xs text-gray-400 font-semibold">{upiTransactions.length} Transactions</span>
         </div>
@@ -158,7 +151,7 @@ export default function BalanceView({ expenses = [] }) {
                   </div>
 
                   <div className="text-right">
-                    <span className={`font-black text-sm ${isCredit ? 'text-emerald-400' : 'text-rose-400'}`}>
+                    <span className={`font-black text-sm stealth-target ${isCredit ? 'text-emerald-400' : 'text-rose-400'}`}>
                       {isCredit ? '+' : '-'}₹{Math.round(exp.amount).toLocaleString('en-IN')}
                     </span>
                     <p className="text-[9px] text-gray-500">{isCredit ? 'Added to Bank' : 'Deducted from Bank'}</p>
