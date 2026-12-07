@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { PieChart, CreditCard, ChevronLeft, ChevronRight, Calendar, Utensils, Car, ShoppingBag, Film, Receipt, HelpCircle } from 'lucide-react';
+import { PieChart, CreditCard, ChevronLeft, ChevronRight, Calendar, FileText, Download, CheckCircle2 } from 'lucide-react';
 
 const categoryColors = {
   'Food & Dining': '#f97316',
@@ -14,9 +14,8 @@ const categoryColors = {
 export default function AnalyticsView({ expenses = [], viewDate = new Date(), onViewDateChange = () => {} }) {
   const [filterScope, setFilterScope] = useState('month');
   const [activeDate, setActiveDate] = useState(viewDate instanceof Date && !isNaN(viewDate) ? viewDate : new Date());
-
-  // 🎯 ACTIVE HOVER / TAP STATE FOR DONUT CHART
   const [activeCategory, setActiveCategory] = useState(null);
+  const [isGeneratingPDF, setIsGeneratingPDF] = useState(false);
 
   const year = activeDate.getFullYear();
   const month = activeDate.getMonth();
@@ -47,14 +46,24 @@ export default function AnalyticsView({ expenses = [], viewDate = new Date(), on
     return d.getMonth() === month && d.getFullYear() === year;
   });
 
-  const totalPeriodAmount = filteredExpenses.reduce((acc, curr) => acc + (Number(curr.amount) || 0), 0);
+  const totalDebits = filteredExpenses
+    .filter(e => e.type !== 'credit')
+    .reduce((acc, curr) => acc + (Number(curr.amount) || 0), 0);
+
+  const totalCredits = filteredExpenses
+    .filter(e => e.type === 'credit')
+    .reduce((acc, curr) => acc + (Number(curr.amount) || 0), 0);
+
+  const totalPeriodAmount = totalDebits;
 
   // Group by Category
-  const categoryTotals = filteredExpenses.reduce((acc, curr) => {
-    const cat = curr.category || 'Other';
-    acc[cat] = (acc[cat] || 0) + (Number(curr.amount) || 0);
-    return acc;
-  }, {});
+  const categoryTotals = filteredExpenses
+    .filter(e => e.type !== 'credit')
+    .reduce((acc, curr) => {
+      const cat = curr.category || 'Other';
+      acc[cat] = (acc[cat] || 0) + (Number(curr.amount) || 0);
+      return acc;
+    }, {});
 
   const categoryList = Object.entries(categoryTotals)
     .map(([category, amount]) => ({
@@ -76,7 +85,6 @@ export default function AnalyticsView({ expenses = [], viewDate = new Date(), on
     { name: 'UPI / GPay', key: 'UPI', icon: '📱', color: 'from-cyan-500 to-blue-500' },
     { name: 'Cash', key: 'CASH', icon: '💵', color: 'from-emerald-500 to-green-500' },
     { name: 'Card', key: 'CARD', icon: '💳', color: 'from-purple-500 to-pink-500' },
-    { name: 'Net Banking', key: 'Net Banking', icon: '🏦', color: 'from-amber-500 to-yellow-500' },
   ];
 
   // Calculate Past 6 Months
@@ -87,7 +95,7 @@ export default function AnalyticsView({ expenses = [], viewDate = new Date(), on
     const y = d.getFullYear();
     const mName = d.toLocaleString('default', { month: 'short' });
     const total = safeExpenses.reduce((acc, curr) => {
-      if (!curr || !curr.date) return acc;
+      if (!curr || !curr.date || curr.type === 'credit') return acc;
       const cDate = new Date(curr.date);
       if (cDate.getMonth() === m && cDate.getFullYear() === y) {
         return acc + (Number(curr.amount) || 0);
@@ -104,10 +112,119 @@ export default function AnalyticsView({ expenses = [], viewDate = new Date(), on
   const circumference = 2 * Math.PI * radius;
   let accumulatedPercent = 0;
 
+  // ================= 📄 1-CLICK PDF STATEMENT GENERATOR =================
+  const handleDownloadPDF = () => {
+    setIsGeneratingPDF(true);
+
+    // Create printable statement HTML
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) {
+      alert('Please allow popups to download your PDF statement.');
+      setIsGeneratingPDF(false);
+      return;
+    }
+
+    const rowsHtml = filteredExpenses.map(e => `
+      <tr style="border-bottom: 1px solid #e2e8f0; font-size: 12px;">
+        <td style="padding: 10px 8px; color: #475569;">${e.date}</td>
+        <td style="padding: 10px 8px; font-weight: 600; color: #0f172a;">${e.title}</td>
+        <td style="padding: 10px 8px; color: #64748b;">${e.category}</td>
+        <td style="padding: 10px 8px; color: #64748b;">${e.paymentMethod || 'UPI'}</td>
+        <td style="padding: 10px 8px; text-align: right; font-weight: 700; color: ${e.type === 'credit' ? '#10b981' : '#e11d48'};">
+          ${e.type === 'credit' ? '+' : '-'}₹${Math.round(e.amount).toLocaleString('en-IN')}
+        </td>
+      </tr>
+    `).join('');
+
+    const statementHtml = `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <title>SmartSpends_${monthName}_${year}_Statement</title>
+        <style>
+          body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; padding: 30px; color: #0f172a; background: #fff; }
+          .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #8b5cf6; padding-bottom: 16px; margin-bottom: 24px; }
+          .title { font-size: 24px; font-weight: 800; color: #7c3aed; margin: 0; }
+          .subtitle { font-size: 13px; color: #64748b; margin-top: 4px; }
+          .meta { text-align: right; font-size: 12px; color: #64748b; }
+          .summary-grid { display: flex; gap: 16px; margin-bottom: 28px; }
+          .summary-card { flex: 1; padding: 14px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; }
+          .summary-label { font-size: 11px; text-transform: uppercase; color: #64748b; font-weight: 600; }
+          .summary-val { font-size: 20px; font-weight: 800; margin-top: 4px; }
+          .table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+          .table th { background: #f1f5f9; text-align: left; padding: 10px 8px; font-size: 11px; text-transform: uppercase; color: #475569; border-bottom: 2px solid #cbd5e1; }
+          .footer { margin-top: 40px; text-align: center; font-size: 11px; color: #94a3b8; border-top: 1px solid #e2e8f0; padding-top: 12px; }
+        </style>
+      </head>
+      <body>
+        <div class="header">
+          <div>
+            <h1 class="title">SmartSpends</h1>
+            <p class="subtitle">Personal Account Statement • ${monthName} ${year}</p>
+          </div>
+          <div class="meta">
+            <p><strong>Status:</strong> Official Statement</p>
+            <p><strong>Generated on:</strong> ${new Date().toLocaleDateString('en-IN')}</p>
+          </div>
+        </div>
+
+        <div class="summary-grid">
+          <div class="summary-card">
+            <div class="summary-label">Total Spent (Debits)</div>
+            <div class="summary-val" style="color: #e11d48;">-₹${Math.round(totalDebits).toLocaleString('en-IN')}</div>
+          </div>
+          <div class="summary-card">
+            <div class="summary-label">Total Received (Credits)</div>
+            <div class="summary-val" style="color: #10b981;">+₹${Math.round(totalCredits).toLocaleString('en-IN')}</div>
+          </div>
+          <div class="summary-card">
+            <div class="summary-label">Net Monthly Flow</div>
+            <div class="summary-val" style="color: #7c3aed;">₹${Math.round(totalCredits - totalDebits).toLocaleString('en-IN')}</div>
+          </div>
+        </div>
+
+        <h3 style="font-size: 14px; text-transform: uppercase; margin-bottom: 8px;">Itemized Transactions (${filteredExpenses.length})</h3>
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Description / Source</th>
+              <th>Category</th>
+              <th>Method</th>
+              <th style="text-align: right;">Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rowsHtml || '<tr><td colspan="5" style="text-align: center; padding: 20px; color: #94a3b8;">No transactions found for this period.</td></tr>'}
+          </tbody>
+        </table>
+
+        <div class="footer">
+          Generated automatically by SmartSpends Financial Tracker • Keep for personal records
+        </div>
+
+        <script>
+          window.onload = function() {
+            setTimeout(function() {
+              window.print();
+            }, 300);
+          };
+        </script>
+      </body>
+      </html>
+    `;
+
+    printWindow.document.open();
+    printWindow.document.write(statementHtml);
+    printWindow.document.close();
+    setIsGeneratingPDF(false);
+  };
+
   return (
     <div className="space-y-6 select-none" onClick={() => setActiveCategory(null)}>
-      {/* ================= TOP MONTH / SCOPE SWITCHER ================= */}
+      {/* ================= TOP MONTH SWITCHER & PDF EXPORT BUTTON ================= */}
       <div className="glass-panel p-4 rounded-3xl border border-white/10 shadow-xl flex flex-col sm:flex-row items-center justify-between gap-4">
+        {/* Month Navigation */}
         <div className="flex items-center gap-3">
           <button
             onClick={(e) => { e.stopPropagation(); handlePrev(); }}
@@ -135,22 +252,37 @@ export default function AnalyticsView({ expenses = [], viewDate = new Date(), on
           </button>
         </div>
 
-        <div className="flex items-center gap-1.5 p-1 bg-white/5 rounded-xl border border-white/10 text-xs">
+        {/* Right Actions: Scope Toggle + 1-CLICK PDF STATEMENT GENERATOR BUTTON */}
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Month vs Full Year Toggle */}
+          <div className="flex items-center gap-1.5 p-1 bg-white/5 rounded-xl border border-white/10 text-xs">
+            <button
+              onClick={(e) => { e.stopPropagation(); setFilterScope('month'); setActiveCategory(null); }}
+              className={`px-3 py-1.5 rounded-lg font-semibold transition ${
+                filterScope === 'month' ? 'bg-cyan-500 text-white shadow' : 'text-gray-400 hover:text-white'
+              }`}
+            >
+              {monthName} Only
+            </button>
+            <button
+              onClick={(e) => { e.stopPropagation(); setFilterScope('year'); setActiveCategory(null); }}
+              className={`px-3 py-1.5 rounded-lg font-semibold transition ${
+                filterScope === 'year' ? 'bg-purple-500 text-white shadow' : 'text-gray-400 hover:text-white'
+              }`}
+            >
+              Full Year {year}
+            </button>
+          </div>
+
+          {/* 📄 PDF STATEMENT DOWNLOAD BUTTON (ONLY VISIBLE HERE) */}
           <button
-            onClick={(e) => { e.stopPropagation(); setFilterScope('month'); setActiveCategory(null); }}
-            className={`px-3 py-1.5 rounded-lg font-semibold transition ${
-              filterScope === 'month' ? 'bg-cyan-500 text-white shadow' : 'text-gray-400 hover:text-white'
-            }`}
+            onClick={(e) => { e.stopPropagation(); handleDownloadPDF(); }}
+            disabled={isGeneratingPDF || filteredExpenses.length === 0}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-purple-500/20 to-cyan-500/20 hover:from-purple-500/30 hover:to-cyan-500/30 border border-cyan-500/30 text-cyan-300 text-xs font-bold transition shadow-sm disabled:opacity-50"
+            title="Download PDF Statement for this month"
           >
-            {monthName} Only
-          </button>
-          <button
-            onClick={(e) => { e.stopPropagation(); setFilterScope('year'); setActiveCategory(null); }}
-            className={`px-3 py-1.5 rounded-lg font-semibold transition ${
-              filterScope === 'year' ? 'bg-purple-500 text-white shadow' : 'text-gray-400 hover:text-white'
-            }`}
-          >
-            Full Year {year}
+            <FileText className="w-3.5 h-3.5 text-cyan-400" />
+            <span>{isGeneratingPDF ? 'Generating...' : 'Download PDF Statement'}</span>
           </button>
         </div>
       </div>
@@ -175,10 +307,9 @@ export default function AnalyticsView({ expenses = [], viewDate = new Date(), on
             </div>
           ) : (
             <div className="flex flex-col sm:flex-row items-center justify-around gap-6">
-              {/* Interactive Glowing SVG Donut Chart */}
+              {/* Interactive SVG Donut Chart */}
               <div className="relative w-56 h-56 flex items-center justify-center">
                 <svg className="w-full h-full transform -rotate-90 overflow-visible" viewBox="0 0 160 160">
-                  {/* Background Track */}
                   <circle
                     cx="80"
                     cy="80"
@@ -188,7 +319,6 @@ export default function AnalyticsView({ expenses = [], viewDate = new Date(), on
                     fill="transparent"
                   />
 
-                  {/* Slices with Hover and Touch Triggers */}
                   {categoryList.map((cat, i) => {
                     const strokeDashoffset = circumference - (cat.percentage / 100) * circumference;
                     const rotation = (accumulatedPercent / 100) * 360;
@@ -225,7 +355,7 @@ export default function AnalyticsView({ expenses = [], viewDate = new Date(), on
                   })}
                 </svg>
 
-                {/* 📍 DYNAMIC CENTER DISPLAY (Changes on Hover / Tap!) */}
+                {/* Center Details */}
                 <div className="absolute flex flex-col items-center justify-center text-center px-3 pointer-events-none transition-all duration-200">
                   {activeCategory ? (
                     <>
@@ -253,7 +383,7 @@ export default function AnalyticsView({ expenses = [], viewDate = new Date(), on
                 </div>
               </div>
 
-              {/* Interactive Category Legend List */}
+              {/* Legend List */}
               <div className="flex-1 w-full space-y-2 max-h-60 overflow-y-auto pr-1">
                 {categoryList.map((cat, idx) => {
                   const isSelected = activeCategory?.category === cat.category;
@@ -341,7 +471,7 @@ export default function AnalyticsView({ expenses = [], viewDate = new Date(), on
           </div>
 
           <div className="mt-4 p-3 rounded-xl bg-cyan-500/10 border border-cyan-500/20 text-[11px] text-cyan-300">
-            💡 Tap any past month below to inspect that month's complete breakdown!
+            💡 Download your complete statement as a PDF using the button at the top!
           </div>
         </div>
       </div>
