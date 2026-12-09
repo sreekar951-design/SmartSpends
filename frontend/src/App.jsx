@@ -188,7 +188,7 @@ export default function App() {
             </motion.button>
           </div>
 
-          {/* PAGE SWITCHER */}
+          {/* ================= PAGE SWITCHER ================= */}
           {activeTab === 'dashboard' && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
               <div className="lg:col-span-7">
@@ -213,8 +213,9 @@ export default function App() {
             </div>
           )}
 
+          {/* 💳 BALANCE VIEW (WITH NEW MONTHLY BUDGET CARD) */}
           {activeTab === 'balance' && (
-            <BalanceView expenses={expenses} />
+            <BalanceView expenses={expenses} viewDate={viewDate} />
           )}
 
           {activeTab === 'analytics' && (

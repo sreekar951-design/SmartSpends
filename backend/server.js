@@ -110,22 +110,23 @@ const authMiddleware = (req, res, next) => {
   }
 };
 
+const formatExpense = (e) => ({
+  id: e._id,
+  type: e.type || 'debit',
+  title: e.title,
+  amount: e.amount,
+  category: e.category,
+  paymentMethod: e.paymentMethod || 'UPI',
+  date: e.date,
+  time: e.time,
+  createdAt: e.createdAt
+});
+
 // --- EXPENSES & INCOMES ROUTES ---
 app.get('/api/expenses', authMiddleware, async (req, res) => {
   try {
     const expenses = await Expense.find({ userId: req.user.id }).sort({ date: -1, time: -1 });
-    const formatted = expenses.map(e => ({
-      id: e._id,
-      type: e.type || 'debit',
-      title: e.title,
-      amount: e.amount,
-      category: e.category,
-      paymentMethod: e.paymentMethod || 'UPI',
-      date: e.date,
-      time: e.time,
-      createdAt: e.createdAt
-    }));
-    res.json(formatted);
+    res.json(expenses.map(formatExpense));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -134,28 +135,60 @@ app.get('/api/expenses', authMiddleware, async (req, res) => {
 app.post('/api/expenses', authMiddleware, async (req, res) => {
   try {
     const { type, title, amount, category, paymentMethod, date, time } = req.body;
+    const cleanTitle = title ? title.toString().trim() : '';
+    const numAmount = Math.round(Number(amount));
+    if (!cleanTitle) return res.status(400).json({ error: 'Transaction name is required.' });
+    if (isNaN(numAmount) || numAmount <= 0) return res.status(400).json({ error: 'Valid amount is required.' });
+
     const expense = new Expense({
       userId: req.user.id,
       type: type || 'debit',
-      title,
-      amount: Math.round(Number(amount)),
+      title: cleanTitle,
+      amount: numAmount,
       category: category || (type === 'credit' ? 'Friends & Family' : 'Food & Dining'),
       paymentMethod: paymentMethod || 'UPI',
       date,
       time
     });
     await expense.save();
-    res.status(201).json({
-      id: expense._id,
-      type: expense.type,
-      title: expense.title,
-      amount: expense.amount,
-      category: expense.category,
-      paymentMethod: expense.paymentMethod,
-      date: expense.date,
-      time: expense.time,
-      createdAt: expense.createdAt
-    });
+    res.status(201).json(formatExpense(expense));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.put('/api/expenses/:id', authMiddleware, async (req, res) => {
+  try {
+    const { type, title, amount, category, paymentMethod, date, time } = req.body;
+    const updates = {};
+
+    if (title !== undefined) {
+      const cleanTitle = title.toString().trim();
+      if (!cleanTitle) return res.status(400).json({ error: 'Transaction name is required.' });
+      updates.title = cleanTitle;
+    }
+    if (amount !== undefined) {
+      const numAmount = Math.round(Number(amount));
+      if (isNaN(numAmount) || numAmount <= 0) return res.status(400).json({ error: 'Valid amount is required.' });
+      updates.amount = numAmount;
+    }
+    if (type !== undefined) updates.type = type === 'credit' ? 'credit' : 'debit';
+    if (category !== undefined) updates.category = category;
+    if (paymentMethod !== undefined) updates.paymentMethod = paymentMethod;
+    if (date !== undefined) updates.date = date;
+    if (time !== undefined) updates.time = time;
+
+    const updated = await Expense.findOneAndUpdate(
+      { _id: req.params.id, userId: req.user.id },
+      { $set: updates },
+      { new: true }
+    );
+
+    if (!updated) {
+      return res.status(404).json({ error: 'Transaction not found.' });
+    }
+
+    res.json(formatExpense(updated));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
